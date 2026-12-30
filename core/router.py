@@ -365,10 +365,28 @@ def match(text: str, music_playing: bool = False) -> Route | None:
                    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
         n = m.group(1) or "a"
         return Route("roll_dice", {"count": numbers.get(n) or int(n)})
-    m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: (today|now|tomorrow|this week))?", t)
+    m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(.*)", t)
     if m:
-        days = 3 if (m.group(1) == "forecast" or m.group(3) in ("tomorrow", "this week")) else 0
-        return Route("weather", {"city": (m.group(2) or "").strip().title(), "days": days})
+        rest = m.group(2).strip()
+        had_prep = bool(re.match(r"^(?:in|at|for)\s+", rest))
+        when = ""
+        for phrase in ("this week", "tomorrow", "today", "now"):
+            if rest == phrase:
+                rest, when = "", phrase
+                break
+            if rest.startswith(phrase + " "):
+                rest, when = rest[len(phrase) + 1:].strip(), phrase
+                break
+            if rest.endswith(" " + phrase):
+                rest, when = rest[:-len(phrase) - 1].strip(), phrase
+                break
+        rest = re.sub(r"^(?:in|at|for)\s+", "", rest).strip()
+        rest = re.sub(r"\s+(?:in|at|for)$", "", rest).strip()
+        if rest in ("in", "at", "for"):
+            rest = ""
+        if not rest or had_prep or when:
+            days = 3 if (m.group(1) == "forecast" or when in ("tomorrow", "this week")) else 0
+            return Route("weather", {"city": rest.title(), "days": days})
     m = re.fullmatch(r"(?:will it rain|is it (?:going to )?rain(?:ing)?)(?: (?:in|at) ([a-z .'-]+?))?(?: today| tomorrow)?", t)
     if m:
         return Route("weather", {"city": (m.group(1) or "").title(), "days": 2})

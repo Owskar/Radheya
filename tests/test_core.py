@@ -304,6 +304,14 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
 
+    def test_weather_time_words_are_not_cities(self):
+        self.assertEqual(router.match("weather for tomorrow").args, {"city": "", "days": 3})
+        self.assertEqual(router.match("weather tomorrow in Pune").args, {"city": "Pune", "days": 3})
+        self.assertEqual(router.match("weather in Pune tomorrow").args, {"city": "Pune", "days": 3})
+        self.assertEqual(router.match("weather in Pune").args, {"city": "Pune", "days": 0})
+        self.assertEqual(router.match("weather tomorrow").args, {"city": "", "days": 3})
+        self.assertEqual(router.match("weather").args, {"city": "", "days": 0})
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):
