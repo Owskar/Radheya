@@ -420,6 +420,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:tell me |read |show |get )?(?:the )?(?:latest |today'?s |top )?(?:news|headlines))(?: (?:about|on|regarding) (.+))?", t)
     if m:
         return Route("news", {"topic": m.group(1) or ""})
+    m = re.fullmatch(r"(?:how many days|how long)(?: (?:is it|are there|left))? (?:until|till|to) (.+)", t)
+    if m:
+        return Route("days_until", {"when": m.group(1).strip()})
     m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([$€£₹])? ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
     if m and (m.group(1) or m.group(3) or m.group(4)):
         amount, source, target = _amount(m.group(2)), (m.group(1) or m.group(3) or m.group(4)).strip(), m.group(5).strip()
