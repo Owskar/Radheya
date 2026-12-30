@@ -349,18 +349,19 @@ class RouterTests(unittest.TestCase):
                 self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
         tool = registry.tools["days_until"]
         now = datetime(2026, 12, 20, 22, 0)
-        self.assertEqual(tool.func(None, "25 december", now=now), "5 days until Friday, 25 December 2026.")
-        self.assertEqual(tool.func(None, "friday", now=now), "5 days until Friday, 25 December 2026.")
-        self.assertEqual(tool.func(None, "tomorrow", now=datetime(2026, 12, 20, 23, 30)),
-                         "1 day until Monday, 21 December 2026.")
-        self.assertEqual(tool.func(None, "25 december", now=datetime(2026, 12, 25, 8, 0)),
-                         "Friday, 25 December 2026 is today.")
-        self.assertEqual(tool.func(None, "20 march", now=now),
-                         f"{(datetime(2027, 3, 20).date() - now.date()).days} days until Saturday, 20 March 2027.")
-        bad = tool.func(None, "31 february", now=now)
-        self.assertIsInstance(bad, ToolResult)
-        self.assertFalse(bad.ok)
-        self.assertIn("couldn't find a date", bad.text)
+        with patch("tools.info_tools._current_time", return_value=now):
+            self.assertEqual(tool.func(None, "25 december"), "5 days until Friday, 25 December 2026.")
+            self.assertEqual(tool.func(None, "friday"), "5 days until Friday, 25 December 2026.")
+            self.assertEqual(tool.func(None, "20 march"),
+                             f"{(datetime(2027, 3, 20).date() - now.date()).days} days until Saturday, 20 March 2027.")
+            bad = tool.func(None, "31 february")
+            self.assertIsInstance(bad, ToolResult)
+            self.assertFalse(bad.ok)
+            self.assertIn("couldn't find a date", bad.text)
+        with patch("tools.info_tools._current_time", return_value=datetime(2026, 12, 20, 23, 30)):
+            self.assertEqual(tool.func(None, "tomorrow"), "1 day until Monday, 21 December 2026.")
+        with patch("tools.info_tools._current_time", return_value=datetime(2026, 12, 25, 8, 0)):
+            self.assertEqual(tool.func(None, "25 december"), "Friday, 25 December 2026 is today.")
         self.assertEqual(router.match("how many minutes in 2 hours").tool, "convert_units")
 
     def test_note_search_stays_local(self):

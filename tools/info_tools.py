@@ -57,13 +57,18 @@ def weather(ctx, city: str = "", days: int = 0):
     return info.weather(city, days, str(ctx.setting("weather_units") or "metric"))
 
 
+def _current_time() -> datetime:
+    return datetime.now()
+
+
 @tool("days_until", "How many calendar days are left until a date or weekday.",
       {"when": P("string", "Date or day, e.g. '25 December' or 'Friday'")}, ["when"], category="info")
-def days_until(ctx, when: str, now: datetime | None = None):
+def days_until(ctx, when: str):
+    now = _current_time()
     due, _ = parse_when(when, now)
     if due is None:
         return ToolResult(f"I couldn't find a date in '{when}'.", ok=False)
-    today = (now or datetime.now()).date()
+    today = now.date()
     days = (due.date() - today).days
     label = f"{due.strftime('%A')}, {due.strftime('%d %B %Y')}"
     if days < 0:
