@@ -110,7 +110,9 @@ class RouterTests(unittest.TestCase):
         "lock the computer": "power", "add milk to my to-do list": "add_todo", "what time is it": "current_datetime",
         "new chat": "new_conversation", "speak faster": "adjust_speech", "10 lbs to kgs": "convert_units",
         "100 usd to inr": "convert_currency", "show desktop": "press_keys", "press ctrl shift t": "press_keys",
-        "what's the battery": "battery_status", "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
+        "what's the battery": "battery_status", "what’s the time": "current_datetime",
+        "what’s on my to-do list": "list_todos", "don’t speak": "adjust_speech",
+        "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
         "remember to buy milk": "add_todo", "force close chrome": "close_app", "open resume.pdf": "open_app",
         "flip a coin": "flip_coin", "roll a dice": "roll_dice", "roll two dice": "roll_dice",
     }
