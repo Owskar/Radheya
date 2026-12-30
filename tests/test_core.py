@@ -8,7 +8,7 @@ import helpers  # noqa: F401  (must come first)
 from core import router
 from core.memory import ERROR_SOURCE, Memory
 from core.timeparse import describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when, strip_time_phrases
-from core.tools import registry
+from core.tools import ToolResult, registry
 from services import info
 from tools.info_tools import flip_coin, roll_dice
 from utils.keys import parse_keys
@@ -130,6 +130,7 @@ class RouterTests(unittest.TestCase):
         "what's the battery": "battery_status", "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
         "remember to buy milk": "add_todo", "force close chrome": "close_app", "open resume.pdf": "open_app",
         "flip a coin": "flip_coin", "roll a dice": "roll_dice", "roll two dice": "roll_dice",
+        "how many days until 25 december": "days_until", "how long until friday": "days_until",
     }
 
     def test_routes(self):
@@ -332,6 +333,35 @@ class RouterTests(unittest.TestCase):
         for text in ("how many km in 3 hours", "how many people in 2 cities", "find notes about",
                      "what reminders do i have to set", "capture my screen name", "capture my screen and email it"):
             self.assertIsNone(router.match(text), text)
+
+    def test_days_until(self):
+        for text, expected in (
+            ("how many days until 25 december", "25 december"),
+            ("how long until Friday", "friday"),
+            ("how many days until my exam on 20 march", "my exam on 20 march"),
+            ("how many days left until 25 december", "25 december"),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "days_until")
+                self.assertEqual(route.args, {"when": expected})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+        tool = registry.tools["days_until"]
+        now = datetime(2026, 12, 20, 22, 0)
+        self.assertEqual(tool.func(None, "25 december", now=now), "5 days until Friday, 25 December 2026.")
+        self.assertEqual(tool.func(None, "friday", now=now), "5 days until Friday, 25 December 2026.")
+        self.assertEqual(tool.func(None, "tomorrow", now=datetime(2026, 12, 20, 23, 30)),
+                         "1 day until Monday, 21 December 2026.")
+        self.assertEqual(tool.func(None, "25 december", now=datetime(2026, 12, 25, 8, 0)),
+                         "Friday, 25 December 2026 is today.")
+        self.assertEqual(tool.func(None, "20 march", now=now),
+                         f"{(datetime(2027, 3, 20).date() - now.date()).days} days until Saturday, 20 March 2027.")
+        bad = tool.func(None, "31 february", now=now)
+        self.assertIsInstance(bad, ToolResult)
+        self.assertFalse(bad.ok)
+        self.assertIn("couldn't find a date", bad.text)
+        self.assertEqual(router.match("how many minutes in 2 hours").tool, "convert_units")
 
     def test_note_search_stays_local(self):
         for mode in ("rules", "hybrid"):

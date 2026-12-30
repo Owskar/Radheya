@@ -6,6 +6,7 @@ import random
 from datetime import datetime
 from urllib.parse import urlsplit
 
+from core.timeparse import parse_when
 from core.tools import P, ToolResult, tool
 from services import info
 from services.web import PageError
@@ -54,6 +55,22 @@ def weather(ctx, city: str = "", days: int = 0):
     if not city and not ctx.desktop:                 # the server's own location would be wrong
         return "Which city? You can also say 'set my city to Pune'."
     return info.weather(city, days, str(ctx.setting("weather_units") or "metric"))
+
+
+@tool("days_until", "How many calendar days are left until a date or weekday.",
+      {"when": P("string", "Date or day, e.g. '25 December' or 'Friday'")}, ["when"], category="info")
+def days_until(ctx, when: str, now: datetime | None = None):
+    due, _ = parse_when(when, now)
+    if due is None:
+        return ToolResult(f"I couldn't find a date in '{when}'.", ok=False)
+    today = (now or datetime.now()).date()
+    days = (due.date() - today).days
+    label = f"{due.strftime('%A')}, {due.strftime('%d %B %Y')}"
+    if days < 0:
+        return f"{label} was {-days} day{'s' if -days != 1 else ''} ago."
+    if days == 0:
+        return f"{label} is today."
+    return f"{days} day{'s' if days != 1 else ''} until {label}."
 
 
 @tool("news", "Latest headlines, or news about a topic.",
