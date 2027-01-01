@@ -83,11 +83,12 @@ def list_reminders(ctx):
 
 
 @tool("cancel_reminder", "Cancel a reminder, alarm or timer.",
-      {"which": P("string", "Its number, words from its text, 'timer', 'last' (newest) or 'all'")}, ["which"], category="productivity")
+      {"which": P("string", "Its number, words from its text, 'timer' (one timer), 'timers' (every timer only), "
+                            "'last' (newest) or 'all' (everything)")}, ["which"], category="productivity")
 def cancel_reminder(ctx, which: str):
     key = which.strip().lower().lstrip("#")
     # A failed occurrence must not obscure the active series when cancelling by name.
-    rows = ctx.memory.list_reminders(include_failed=key.isdigit() or key in ("all", "everything"))
+    rows = ctx.memory.list_reminders(include_failed=key.isdigit() or key in ("all", "everything", "timers"))
     if key.isdigit():
         found = [r for r in rows if r["id"] == int(key)]
     elif key in ("all", "everything"):
@@ -99,13 +100,16 @@ def cancel_reminder(ctx, which: str):
     else:
         found = matching(rows, "text", key)
     if not found:
+        if key == "timers":
+            return "You have no timers."
         return f"I found no reminder for '{which}'." if rows else "You have no upcoming reminders."
     if len(found) > 1 and key not in ("all", "everything", "timers"):
         return "Which one should I cancel? " + "; ".join(f"#{r['id']} {r['text']}" for r in found[:6])
     for r in found:
         ctx.memory.update_reminder(r["id"], status="cancelled")
     ctx.emit("data_changed", table="reminders")
-    return f"Cancelled '{found[0]['text']}'." if len(found) == 1 else f"Cancelled {len(found)} reminders."
+    noun = "timers" if key == "timers" else "reminders"
+    return f"Cancelled '{found[0]['text']}'." if len(found) == 1 else f"Cancelled {len(found)} {noun}."
 
 
 @tool("change_reminder", "Move a reminder or alarm to another time (number or words from its text). "
