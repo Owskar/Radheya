@@ -7,13 +7,14 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
     QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from config.settings import (DEFAULT_SETTINGS, ENV_FILE, PROVIDERS, SETTING_CHOICES, SETTING_RANGES, USER_EDITABLE_SETTINGS,
                              coerce_setting)
 from ui.widgets import fill_table, make_table
+from utils.local_vocabulary import LocalVocabulary
 
 # (the AI provider is chosen in the sidebar)
 GROUPS = (
@@ -77,6 +78,10 @@ class SettingsTab(QWidget):
             for key, label in keys.items():
                 self._add_row(form, key, label)
             column.addWidget(box)
+        vocabulary_button = QPushButton("Edit local vocabulary…")
+        vocabulary_button.setToolTip("Optional word list; suggestions are displayed only and never sent automatically.")
+        vocabulary_button.clicked.connect(self.edit_vocabulary)
+        column.addWidget(vocabulary_button)
         column.addWidget(self._providers_box())
         column.addStretch(1)
         scroll.setWidget(inner)
@@ -95,6 +100,26 @@ class SettingsTab(QWidget):
 
         from services.speech_output import list_system_voices
         bridge.run(list_system_voices, self._add_voices)
+
+    def edit_vocabulary(self):
+        path = self.a.vocabulary_path
+        try:
+            initial = LocalVocabulary.load(path).to_json()
+        except (OSError, ValueError):
+            self.message.setText("Cannot read local vocabulary; existing file was not changed.")
+            return
+        text, accepted = QInputDialog.getMultiLineText(
+            self, "Local vocabulary",
+            'Confirmed spelling and mishearings (JSON), e.g. {"Blue Moon": ["Blue Mohn"]}:',
+            initial)
+        if not accepted:
+            return
+        try:
+            LocalVocabulary.from_json(text).save(path)
+        except (OSError, ValueError):
+            self.message.setText("Invalid local vocabulary or save failed; existing file was not changed.")
+            return
+        self.message.setText("Local vocabulary saved.")
 
     # ------------------------------------------------------------ building
     def _add_row(self, form: QFormLayout, key: str, label: str):

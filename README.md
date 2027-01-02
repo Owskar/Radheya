@@ -51,6 +51,7 @@ at any moment to cut it off. It **remembers** your conversations and personal fa
 - **E-mail:** compose and send (CC, attachments incl. “latest screenshot”), check unread, read e-mail N.
 - **Info (no keys needed):** time and date, weather and 3-day forecast, news by topic, Wikipedia, dictionary, exact calculator, currency conversion.
 - **Voice:** offline voice (pyttsx3) or natural neural voices (Edge TTS, e.g. Indian English), speed / volume / male-female by voice, mute, read clipboard / file / PDF aloud.
+- **Optional local vocabulary (desktop / CLI):** [save common mishearings and review spelling suggestions](docs/local-vocabulary.md) without automatically submitting the transcript.
 - **UI:** dark desktop window with Chat, Reminders, Notes & To-dos, Memory & Contacts, History and Settings tabs; tray icon; shortcuts (Enter, Esc, Ctrl+M, Ctrl+N, F1).
 
 ## 🚀 Setup (Windows)

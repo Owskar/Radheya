@@ -169,6 +169,89 @@ class VoiceControlsTests(WindowCase):
             self.assertFalse(a.listener.continuous)
 
 
+class LocalVocabularyUITests(WindowCase):
+    def setUp(self):
+        import tempfile
+        self.local = tempfile.TemporaryDirectory()
+        self.addCleanup(self.local.cleanup)
+
+    def open_local(self, *answers):
+        a, w, script = self.open(*answers)
+        a.vocabulary_path = Path(self.local.name) / "words.json"
+        return a, w, script
+
+    def save_words(self, w, text, accepted=True):
+        with mock.patch("ui.settings_tab.QInputDialog.getMultiLineText", return_value=(text, accepted)):
+            w.settings_tab.edit_vocabulary()
+
+    def test_explicit_save_then_review_without_dispatch(self):
+        a, w, script = self.open_local()
+        self.save_words(w, '{"Blue Moon":["Blue Mohn"]}')
+        self.assertIn("saved", w.settings_tab.message.text())
+        a._on_voice_text("Open Blue Mohn.", False)
+        self.wait(lambda: "Blue Mohn → Blue Moon" in w.chat.toPlainText())
+        self.assertIn("Open Blue Mohn.", w.chat.toPlainText())
+        self.assertIn("not sent", w.chat.toPlainText())
+        self.assertFalse(script.requests)
+        self.assertFalse(a.memory.recent_messages(10))
+        self.assertEqual(w.prompt.text(), "")
+
+    def test_saved_yes_alias_cannot_confirm_pending(self):
+        a, w, script = self.open_local(call("power", action="shutdown"), says("Not used"))
+        self.save_words(w, '{"yes":["yess"]}')
+        with Recorder("power") as r:
+            self.ask(w, "shut down")
+            self.assertTrue(a.pending)
+            a._on_voice_text("yess", False)
+            self.wait(lambda: "yess → yes" in w.chat.toPlainText())
+            self.assertTrue(a.pending)
+            self.assertEqual(r.calls, [])
+
+    def test_confirmed_name_and_typed_input_unchanged(self):
+        a, w, script = self.open_local(says("OK"), says("OK"))
+        self.save_words(w, '{"Blue Moon":["Blue Mohn"]}')
+        a._on_voice_text("Blue Moon question", False)
+        self.wait(lambda: len(script.requests) == 1 and not a.is_busy and "Blue Moon question" in w.chat.toPlainText() and "OK" in w.chat.toPlainText())
+        self.assertIn("Blue Moon question", w.chat.toPlainText())
+        self.ask(w, "Blue Mohn typed")
+        self.assertEqual(len(script.requests), 2)
+        self.assertNotIn("Blue Mohn → Blue Moon", w.chat.toPlainText())
+
+    def test_invalid_or_cancelled_edit_never_replaces_file(self):
+        a, w, _ = self.open_local()
+        self.save_words(w, '{"Blue Moon":["Blue Mohn"]}')
+        saved = a.vocabulary_path.read_bytes()
+        self.save_words(w, '{"x": 1}')
+        self.assertEqual(a.vocabulary_path.read_bytes(), saved)
+        self.assertIn("Invalid", w.settings_tab.message.text())
+        self.save_words(w, '{}', accepted=False)
+        self.assertEqual(a.vocabulary_path.read_bytes(), saved)
+
+    def test_invalid_file_shows_original_without_dispatch(self):
+        a, w, script = self.open_local()
+        a.vocabulary_path.write_text("invalid", encoding="utf-8")
+        a._on_voice_text("Blue Mohn", False)
+        self.wait(lambda: "Blue Mohn" in w.chat.toPlainText())
+        self.assertFalse(script.requests)
+        self.assertEqual(a.vocabulary_path.read_text(), "invalid")
+
+    def test_literal_stop_still_works_with_invalid_file(self):
+        a, w, script = self.open_local()
+        a.vocabulary_path.write_text("invalid", encoding="utf-8")
+        with mock.patch.object(a.speaker, "stop", return_value=True) as stopped:
+            a._on_voice_text("stop", False)
+            self.wait(lambda: "Nothing to stop" in w.statusBar().currentMessage())
+        self.assertFalse(script.requests)
+
+    def test_suggestion_text_is_not_rendered_as_link(self):
+        a, w, script = self.open_local()
+        self.save_words(w, '{"https://example.test":["wrong name"]}')
+        a._on_voice_text("wrong name", False)
+        self.wait(lambda: "wrong name → https://example.test" in w.chat.toPlainText())
+        self.assertNotIn('href="https://example.test"', w.chat.toHtml())
+        self.assertFalse(script.requests)
+
+
 class SettingsTests(WindowCase):
     def test_every_setting_has_a_control_that_shows_its_value(self):
         a, w, _ = self.open()
