@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Callable
 
 import tools  # noqa: F401  (registers all tools)
-from config.settings import APP_NAME, PROVIDERS
+from config.settings import APP_NAME, DATA_DIR, PROVIDERS
 from core import router
 from core.memory import ERROR_SOURCE, Memory
 from core.tools import Tool, ToolResult, registry
@@ -33,6 +33,7 @@ from services.reminders import ReminderScheduler
 from services.speech_output import Speaker
 from services.voice_input import Listener
 from utils.logger import get_logger
+from utils.local_vocabulary import LocalVocabulary
 from utils.text import clean_for_speech, is_stop_command, normalize, strip_wake_word, yes_or_no
 
 log = get_logger("assistant")
@@ -89,6 +90,7 @@ class Assistant:
         self.memory = memory or Memory()
         self.desktop = desktop
         self.audio_enabled = enable_audio
+        self.vocabulary_path = DATA_DIR / "local_vocabulary.json"
         self.state: dict = {}                       # short-lived context for tools (last file list, etc.)
         self.pending: Pending | None = None
         self.cancel = threading.Event()             # set = give up the current request
@@ -251,11 +253,31 @@ class Assistant:
 
     def handle(self, text: str, source: str = "text") -> str:
         """Do what the user asks and return the reply."""
+        # Review only voice transcripts, before routing or pending confirmations.
+        # Suggestions are never supplied to tools or the model, nor auto-submitted.
+        # A literal stop command must always remain available, even if the
+        # vocabulary is invalid. No spelling suggestion is ever a stop command.
+        literal_stop = is_stop_command((text or "").strip(), str(self.setting("wake_word") or ""))
+        if source == "voice" and self.desktop and text and text.strip() and not literal_stop:
+            try:
+                vocabulary = LocalVocabulary.load(self.vocabulary_path)
+                review = vocabulary.suggest(text)
+            except (OSError, ValueError):
+                self.emit("error", text="Local vocabulary could not be read; voice input not sent. Check Settings.")
+                self.emit("voice_review", original=text, suggestions=[],
+                          conversation_id=self.memory.conversation_id)
+                return ""
+            if review.suggestions:
+                self.emit("voice_review", original=review.original,
+                          suggestions=[{"heard": item.heard, "spelling": item.spelling}
+                                       for item in review.suggestions],
+                          conversation_id=self.memory.conversation_id)
+                return ""
         text = (text or "").strip()
         if not text:
             return ""
         self._last_interaction = time.time()
-        if is_stop_command(text, str(self.setting("wake_word") or "")):
+        if literal_stop:
             if self.is_busy or self.speaker.is_speaking:
                 self.stop_speaking()
                 self._set_pending(None)

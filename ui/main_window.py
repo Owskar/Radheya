@@ -403,7 +403,7 @@ class MainWindow(QMainWindow):
 
     def _bubble(self, role: str, text: str, meta: str = "", image: str | None = None) -> str:
         c = self.colors
-        body = self._md(text) if role != "user" else html.escape(text).replace("\n", "<br>")
+        body = html.escape(text).replace("\n", "<br>") if role in ("user", "voice_review") else self._md(text)
         if image and Path(image).exists():
             url = html.escape(QUrl.fromLocalFile(image).toString(), quote=True)
             body += f'<br><a href="{url}"><img src="{url}" width="460"></a>'
@@ -413,7 +413,7 @@ class MainWindow(QMainWindow):
                     f"<td width='22%'></td><td align='right'>"
                     f"<table cellpadding='10' style='background:{c['user']};'><tr><td>{body}</td></tr></table>"
                     f"<div style='color:{c['muted']};font-size:8pt'>{meta}</div></td></tr></table>")
-        if role == "system":
+        if role in ("system", "voice_review"):
             return f"<p align='center' style='color:{c['muted']};font-size:9pt;margin:8px'>{body}</p>"
         accent = c["warn"] if role == "reminder" else c["accent2"]
         return (f"<table width='100%' cellspacing='0' cellpadding='0' style='margin-top:10px'><tr>"
@@ -506,7 +506,7 @@ class MainWindow(QMainWindow):
         now = datetime.now().strftime("%H:%M")
         # An answer that arrives after another chat was opened is stored in its own chat, not shown here.
         elsewhere = d.get("conversation_id") not in (None, self.a.memory.conversation_id)
-        if kind in ("user", "assistant") and elsewhere:
+        if kind in ("user", "assistant", "voice_review") and elsewhere:
             if kind == "assistant":
                 self.refresh_data()
             return
@@ -514,6 +514,11 @@ class MainWindow(QMainWindow):
             return
         if kind == "user":
             self.add_message("user", d["text"], f"{now} · {'🎤 voice' if d.get('source') == 'voice' else '⌨ typed'}")
+        elif kind == "voice_review":
+            self.add_message("user", d["original"], f"{now} · 🎤 voice (not sent)")
+            suggestions = "\n".join(f"{item['heard']} → {item['spelling']}" for item in d["suggestions"])
+            self.add_message("voice_review", "Local vocabulary — review only. Type and send manually if desired."
+                             + ("\n" + suggestions if suggestions else ""))
         elif kind == "assistant":
             self.add_message("assistant", d.get("text", ""), f"{now} · {d.get('model') or ''}".rstrip(" ·"), d.get("image"))
             if self.conv_title.text() == "New conversation":

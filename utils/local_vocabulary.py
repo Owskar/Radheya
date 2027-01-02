@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
+import tempfile
 from pathlib import Path
 import re
 import unicodedata
@@ -112,8 +114,17 @@ class LocalVocabulary:
 
     def save(self, path: Path) -> None:
         """Save only the confirmed vocabulary, not recognized speech."""
-        path.write_text(json.dumps(self._words, ensure_ascii=False, indent=2) + "\n",
-                        encoding="utf-8")
+        # A concurrent reader sees either the previous valid list or the new one.
+        fd, name = tempfile.mkstemp(prefix=".vocabulary-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(self.to_json())
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+
+    def to_json(self) -> str:
+        return json.dumps(self._words, ensure_ascii=False, indent=2) + "\n"
 
     @classmethod
     def load(cls, path: Path) -> LocalVocabulary:
@@ -122,6 +133,11 @@ class LocalVocabulary:
             content = path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return cls()
+        return cls.from_json(content)
+
+    @classmethod
+    def from_json(cls, content: str) -> LocalVocabulary:
+        """Validate explicit local edits before changing the saved file."""
         def checked_object(pairs):
             obj = {}
             for key, value in pairs:

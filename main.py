@@ -64,6 +64,11 @@ def run_cli(voice: bool) -> int:
     def printer(kind, data):
         if kind == "user" and data.get("source") == "voice":
             print(f"🎤 {data['text']}")
+        elif kind == "voice_review":
+            print(f"🎤 {data['original']} (not sent)")
+            for item in data["suggestions"]:
+                print(f"   {item['heard']} → {item['spelling']}")
+            print("Local vocabulary — review only. Type and submit manually if desired.")
         elif kind == "assistant":
             model = f"  [{data.get('model')}]" if data.get("model") else ""
             print(f"\n🤖 {data.get('text', '')}{model}\n")
