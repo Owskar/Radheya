@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import helpers  # noqa: F401  (must come first)
@@ -520,6 +521,39 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("stop my timer").args, {"which": "timer"})
         self.assertEqual(router.match("cancel timer").args, {"which": "timer"})
         self.assertEqual(router.match("cancel the pasta timer").tool, "cancel_reminder")
+
+
+class CancelTimersTests(unittest.TestCase):
+    def setUp(self):
+        self.memory = Memory(":memory:")
+        due = datetime.now() + timedelta(hours=1)
+        self.reminder = self.memory.add_reminder("Call mom", due)
+        self.memory.add_reminder("Timer finished: 5 minutes", due)
+        self.memory.add_reminder("Timer finished: eggs", due)
+
+    def say(self, command):
+        route = router.match(command)
+        ctx = SimpleNamespace(memory=self.memory, emit=lambda *a, **k: None)
+        return registry.tools[route.tool].func(ctx, **route.args)
+
+    def left(self):
+        return [r["id"] for r in self.memory.list_reminders(include_failed=True)]
+
+    def test_timer_commands_keep_the_reminder(self):
+        for command in ("cancel all timers", "delete my timers", "clear timers"):
+            with self.subTest(command=command):
+                self.setUp()
+                self.assertEqual(self.say(command), "Cancelled 2 timers.")
+                self.assertEqual(self.left(), [self.reminder])
+
+    def test_no_timers(self):
+        self.say("cancel all timers")
+        self.assertEqual(self.say("cancel all timers"), "You have no timers.")
+        self.assertEqual(self.left(), [self.reminder])
+
+    def test_cancel_all_reminders_is_unchanged(self):
+        self.say("cancel all reminders")
+        self.assertEqual(self.left(), [])
 
 
 class WorldTimeTests(unittest.TestCase):

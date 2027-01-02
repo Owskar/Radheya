@@ -213,8 +213,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:cancel|delete|remove|stop) (?:the |my )?(?:reminder|alarm)(?: (?:number |#|to |about |for |at )?(.+))?", t)
     if m:
         return Route("cancel_reminder", {"which": m.group(1) or "last"})
-    if re.fullmatch(r"(cancel|delete|clear|remove) (all )?((of )?(my|the) )?(reminders|alarms|timers)", t):
-        return Route("cancel_reminder", {"which": "all"})
+    m = re.fullmatch(r"(?:cancel|delete|clear|remove) (?:all )?(?:(?:of )?(?:my|the) )?(?P<kind>reminders|alarms|timers)", t)
+    if m:
+        return Route("cancel_reminder", {"which": "timers" if m["kind"] == "timers" else "all"})
     m = re.fullmatch(rf"snooze(?: (?:it|reminder))?(?: for)?(?: (?P<d>{DURATION}))?", t)
     if m:
         secs = parse_duration(m["d"] or "")
