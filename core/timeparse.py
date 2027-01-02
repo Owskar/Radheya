@@ -138,6 +138,15 @@ def _recurrence(s: _Scan) -> tuple[str, str]:
     if m:
         days = sorted({_DAY3.index(d[:3]) for d in re.findall(rf"{_DAY}|{_DAY_SHORT}", (m.group(1) or m.group(2)).lower())})
         return ("weekly", f"day:{days[0]}") if len(days) == 1 else ("days:" + ",".join(map(str, days)), "")
+    m = s.take(r"\b(?:every|each)\s+([1-9]\d{0,2})\s+(month|year)s?\b(?!\s+(?:on|from|starting)\b)")
+    if m:
+        count, unit = int(m[1]), m[2].lower()
+        if count <= (120 if unit == "month" else 10):
+            return f"{unit}s:{count}", ""
+    m = s.take(r"\b(?:every|each)\s+(?:month\s+on\s+(?:the\s+)?)?([1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b"
+               rf"(?!\s+(?:and|of|hours?|days?|weeks?|months?|years?|{_DAY}|{_DAY_SHORT}|{_MONTH})\b)")
+    if m:
+        return f"monthly:{m[1]}", ""
     for word, name in (("hour", "hourly"), ("week", "weekly"), ("month", "monthly"), ("year", "yearly")):
         if s.take(rf"\b(?:every|each)\s+{word}\b"):
             return name, ""
@@ -253,6 +262,12 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
         return now + timedelta(seconds=step), recurrence, s.spans
 
     day, kind = now, ""
+    if recurrence.startswith("monthly:") and not iso:
+        day, kind = _add_months(now, 0, int(recurrence.split(":")[1])), "date"
+    elif recurrence.startswith(("months:", "years:")) and not iso:
+        # Anchor the day before the very first step can shorten it in February.
+        recurrence = recurrence_for_date(now, recurrence)
+        day, kind = _step(now, recurrence), "offset"
     if part.startswith("day:"):
         day, kind, part = now + timedelta(days=(int(part[4:]) - now.weekday()) % 7), "weekday", ""
 
@@ -356,6 +371,8 @@ def _place(day: datetime, hour: int, minute: int, certain: bool, kind: str, part
 # --------------------------------------------------------------------- public
 def recurrence_for_date(due: datetime, recurrence: str) -> str:
     """Remember the requested day even when a shorter month forces an earlier date."""
+    if recurrence.startswith(("months:", "years:")) and recurrence.count(":") == 1:
+        return f"{recurrence}:{due.day}"
     if recurrence == "monthly" and due.day > 28:
         return f"monthly:{due.day}"
     if recurrence == "yearly" and due.month == 2 and due.day == 29:
@@ -434,6 +451,9 @@ def _step(due: datetime, recurrence: str) -> datetime:
     if recurrence == "weekly":
         return due + timedelta(weeks=1)
     period, _, wanted = recurrence.partition(":")
+    if period in ("months", "years"):
+        count, anchor = wanted.split(":")
+        return _add_months(due, int(count) * (12 if period == "years" else 1), int(anchor))
     if period in ("monthly", "yearly"):
         months = 1 if period == "monthly" else 12
         return _add_months(due, months, int(wanted) if wanted else None)
@@ -492,6 +512,13 @@ def describe_recurrence(recurrence: str) -> str:
     if recurrence.startswith("days:"):
         names = [WEEKDAYS[int(d)].capitalize() for d in recurrence[5:].split(",")]
         return "every " + ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
+    if recurrence.startswith(("months:", "years:")):
+        unit, count, _ = recurrence.split(":")
+        return f"every {unit[:-1]}" if count == "1" else f"every {count} {unit}"
+    if recurrence.startswith("monthly:"):
+        day = int(recurrence.split(":")[1])
+        suffix = "th" if 11 <= day <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+        return f"every month on the {day}{suffix}"
     recurrence = recurrence.partition(":")[0]
     return {"daily": "every day", "weekly": "every week", "hourly": "every hour", "weekdays": "every weekday",
             "monthly": "every month", "yearly": "every year"}.get(recurrence, recurrence)

@@ -91,6 +91,36 @@ class TimeParseTests(unittest.TestCase):
         self.check("on 29 February at 9 AM", datetime(2028, 2, 29, 9, 0))
         self.check("on the 31st at 9 AM", datetime(2026, 12, 31, 9, 0))
 
+    def test_calendar_intervals_keep_the_original_day(self):
+        from core.backup import valid_recurrence
+
+        for text, start, first, second in (
+            ("every 3 months", datetime(2026, 11, 30, 12), datetime(2027, 2, 28, 12), datetime(2027, 5, 30, 12)),
+            ("every 2 years", datetime(2028, 2, 29, 8), datetime(2030, 2, 28, 8), datetime(2032, 2, 29, 8)),
+        ):
+            due, repeat = parse_when(text, start)
+            self.assertEqual(due, first)
+            self.assertTrue(valid_recurrence(repeat))
+            self.assertEqual(describe_recurrence(repeat), text)
+            self.assertEqual(next_occurrence(due, repeat, due), second)
+        self.assertEqual(strip_time_phrases("every 3 months to change the filter"), "change the filter")
+
+    def test_calendar_repeats_leave_longer_phrases_intact(self):
+        march = datetime(2027, 3, 15, 9)
+        self.check("every 2nd day to water plants", None)
+        self.check("every 2nd monday to clean", datetime(2026, 12, 14, 9))
+        self.check("every 15th of march to celebrate", march)
+        self.check("every 1st and 15th to pay", None)
+        for word in ("starting", "from", "on"):
+            self.check(f"every 3 months {word} 15 march to pay", march)
+
+    def test_monthly_ordinals(self):
+        self.assertEqual(parse_when("every 15th at 4 pm", self.now)[0], datetime(2026, 12, 15, 16))
+        due, repeat = parse_when("every 31st", datetime(2027, 2, 4))
+        self.assertEqual(due, datetime(2027, 2, 28, 9))
+        self.assertEqual(next_occurrence(due, repeat, due), datetime(2027, 3, 31, 9))
+        self.assertEqual(describe_recurrence(repeat), "every month on the 31st")
+
     def test_yearly_reminder_returns_to_leap_day(self):
         due, recurrence = parse_when("every year on 29 February at 9 AM", self.now)
         self.check("2028-02-29 09:00 yearly", due, recurrence)

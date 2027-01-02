@@ -96,9 +96,10 @@ class BackupTests(unittest.TestCase):
     def test_valid_recurrences_pass_and_damaged_ones_fail(self):
         from core.backup import valid_recurrence
         for ok in ("", "daily", "weekly", "hourly", "weekdays", "monthly", "yearly", "days:5,6",
-                   "monthly:31", "yearly:29", "every:90"):
+                   "monthly:31", "yearly:29", "every:90", "months:3:31", "years:2:29"):
             self.assertTrue(valid_recurrence(ok), ok)
-        for bad in ("every:abc", "every:0", "days:9", "monthly:0", "daily:2", "weekends"):
+        for bad in ("every:abc", "every:0", "days:9", "monthly:0", "daily:2", "weekends",
+                    "months:0:15", "years:2", "months:3:32", "years:2:0", "months:3:1:1"):
             self.assertFalse(valid_recurrence(bad), bad)
 
     def test_damaged_or_unknown_files_change_nothing(self):

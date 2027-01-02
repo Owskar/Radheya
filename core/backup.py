@@ -75,7 +75,8 @@ def write_export(memory, json_path: str | Path, markdown: bool = True, overwrite
 
 def valid_recurrence(value) -> bool:
     """True for the repeat values the scheduler understands: '', daily, weekly, hourly, weekdays,
-    monthly, yearly, day:0-6, days:0-6,..., monthly:1-31, yearly:1-31, every:<seconds>=60."""
+    monthly, yearly, day:0-6, days:0-6,..., monthly:1-31, yearly:1-31,
+    months:<count>:<day>, years:<count>:<day>, every:<seconds>=60."""
     if value in ("", "daily", "weekly", "hourly", "weekdays", "monthly", "yearly"):
         return True
     if not isinstance(value, str):
@@ -85,6 +86,11 @@ def valid_recurrence(value) -> bool:
     if value.startswith("days:"):
         parts = value[5:].split(",")
         return bool(parts) and all(p in tuple("0123456") for p in parts)
+    if value.startswith(("months:", "years:")):
+        unit, _, rest = value.partition(":")
+        count, _, day = rest.partition(":")
+        return (count.isdecimal() and len(count) <= 3 and 1 <= int(count) <= (120 if unit == "months" else 10)
+                and day.isdecimal() and len(day) <= 2 and 1 <= int(day) <= 31)
     if value.startswith("monthly:"):
         rest = value[8:]
         return rest.isdigit() and 1 <= int(rest) <= 31

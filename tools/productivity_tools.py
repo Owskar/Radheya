@@ -144,9 +144,15 @@ def change_reminder(ctx, which: str, when: str = "", delay: str = ""):
             return f"I couldn't understand the time '{when}'. Try '5 pm' or 'tomorrow at 9'."
     if new <= now:
         return f"That time ({describe(new, now)}) is in the past. When should I remind you instead?"
-    ctx.memory.update_reminder(r["id"], due_at=new.replace(microsecond=0).isoformat(sep=" "))
+    recurrence = r.get("recurrence") or ""
+    changes = {"due_at": new.replace(microsecond=0).isoformat(sep=" ")}
+    # A time-only edit in a short month must keep the original day.
+    if new.date() != current.date() and recurrence.startswith(("monthly:", "months:", "years:")):
+        recurrence = f"{recurrence.rsplit(':', 1)[0]}:{new.day}"
+        changes["recurrence"] = recurrence
+    ctx.memory.update_reminder(r["id"], **changes)
     ctx.emit("data_changed", table="reminders")
-    rep = f" ({describe_recurrence(r['recurrence'])})" if r.get("recurrence") else ""
+    rep = f" ({describe_recurrence(recurrence)})" if recurrence else ""
     return f"Moved reminder #{r['id']} '{r['text']}' to {describe(new, now)}{rep}."
 
 

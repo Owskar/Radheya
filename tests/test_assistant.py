@@ -623,6 +623,32 @@ class ReminderTests(unittest.TestCase):
             self.assertEqual((due.date(), due.hour), (datetime(2026, 1, 15).date(), 20))
         self.assertNotEqual(a.handle("change reminder text to buy bread") , "Moved reminder")
 
+    def test_moving_calendar_reminders_changes_the_repeat_day(self):
+        from core.timeparse import next_occurrence
+
+        a, _, _ = make_assistant(mode="rules")
+        year = datetime.now().year + 1
+        for repeat, expected in (
+            ("monthly:15", datetime(year, 4, 20, 9)),
+            ("months:3:15", datetime(year, 6, 20, 9)),
+            ("years:2:15", datetime(year + 2, 3, 20, 9)),
+        ):
+            with self.subTest(repeat=repeat):
+                rid = a.memory.add_reminder("Meeting", datetime(year, 3, 15, 9), recurrence=repeat)
+                reply = a.handle(f"move reminder #{rid} to 20 March {year}")
+                self.assertIn("Moved reminder", reply)
+                row = next(r for r in a.memory.list_reminders() if r["id"] == rid)
+                due = datetime.fromisoformat(row["due_at"])
+                self.assertEqual(due, datetime(year, 3, 20, 9))
+                self.assertEqual(next_occurrence(due, row["recurrence"], due), expected)
+
+    def test_changing_only_the_time_keeps_the_original_month_end(self):
+        a, _, _ = make_assistant(mode="rules")
+        due = datetime(datetime.now().year + 1, 2, 28, 9)
+        rid = a.memory.add_reminder("Meeting", due, recurrence="monthly:31")
+        self.assertIn("Moved reminder", a.handle(f"move reminder #{rid} to 5 pm"))
+        self.assertEqual(a.memory.list_reminders()[0]["recurrence"], "monthly:31")
+
     def test_postpone_reminder_and_keep_repeat(self):
         a, _, _ = make_assistant(mode="rules")
         base = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=2)
